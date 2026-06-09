@@ -1,0 +1,125 @@
+{
+  "name": "AI Content MVP",
+  "nodes": [
+    {
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {
+              "mode": "everyX",
+              "value": 6,
+              "unit": "hours"
+            }
+          ]
+        }
+      },
+      "name": "Cron",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/search",
+        "queryParametersUi": {
+          "parameter": [
+            { "name": "part", "value": "snippet" },
+            { "name": "q", "value": "AI tools" },
+            { "name": "type", "value": "video" },
+            { "name": "order", "value": "viewCount" },
+            { "name": "maxResults", "value": "10" },
+            { "name": "key", "value": "YOUR_YOUTUBE_API_KEY" }
+          ]
+        }
+      },
+      "name": "YouTube Search",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [400, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "return items.map(item => {\n  return {\n    json: {\n      title: item.json.snippet.title,\n      videoId: item.json.id.videoId,\n      url: `https://www.youtube.com/watch?v=${item.json.id.videoId}`\n    }\n  }\n});"
+      },
+      "name": "Format Data",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [600, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://youtubetranscriptapi.com/api",
+        "queryParametersUi": {
+          "parameter": [
+            {
+              "name": "video_id",
+              "value": "={{$json[\"videoId\"]}}"
+            }
+          ]
+        }
+      },
+      "name": "Get Transcript",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 2,
+      "position": [800, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "return items.map(item => {\n  const transcript = item.json.transcript || '';\n  return {\n    json: {\n      text: transcript.slice(0, 8000)\n    }\n  };\n});"
+      },
+      "name": "Trim Transcript",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1000, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "messages": [
+          {
+            "role": "system",
+            "content": "Ты эксперт по AI и автоматизациям."
+          },
+          {
+            "role": "user",
+            "content": "На основе текста сделай:\n\n1. 5 коротких постов (Threads стиль)\n2. 1 пост для Telegram\n\nТребования:\n- просто\n- по-человечески\n- добавь мнение\n- не пересказ\n\nТекст:\n{{$json[\"text\"]}}"
+          }
+        ]
+      },
+      "name": "Generate Content",
+      "type": "n8n-nodes-base.openai",
+      "typeVersion": 1,
+      "position": [1200, 300]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{$json[\"choices\"][0][\"message\"][\"content\"]}}"
+      },
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [1400, 300]
+    }
+  ],
+  "connections": {
+    "Cron": {
+      "main": [[{ "node": "YouTube Search", "type": "main", "index": 0 }]]
+    },
+    "YouTube Search": {
+      "main": [[{ "node": "Format Data", "type": "main", "index": 0 }]]
+    },
+    "Format Data": {
+      "main": [[{ "node": "Get Transcript", "type": "main", "index": 0 }]]
+    },
+    "Get Transcript": {
+      "main": [[{ "node": "Trim Transcript", "type": "main", "index": 0 }]]
+    },
+    "Trim Transcript": {
+      "main": [[{ "node": "Generate Content", "type": "main", "index": 0 }]]
+    },
+    "Generate Content": {
+      "main": [[{ "node": "Send to Telegram", "type": "main", "index": 0 }]]
+    }
+  }
+}
